@@ -1,82 +1,56 @@
-import type { NextFunction, Request, Response } from "express";
-import type { UserDTO } from "../../dto/user.dto.js";
-import { AppError } from "../../errors/apierror.js";
+import type { Request, Response, NextFunction } from "express";
 import type { UserService } from "../../services/user.types.js";
+import type {
+  LoginDto,
+  RegisterDto,
+} from "../../validation/schemas.js";
 
-function credentials(body: UserDTO): UserDTO {
-  if (
-    !body ||
-    typeof body.email !== "string" ||
-    !body.email.trim() ||
-    typeof body.password !== "string" ||
-    !body.password
-  ) {
-    throw new AppError(422, "Email and password are required");
-  }
+const ACCESS_TOKEN_MAX_AGE = 15 * 60 * 1000;
+const REFRESH_TOKEN_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
-  return body;
-}
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "strict" as const,
+  path: "/",
+};
 
-function setAuthCookies(
-  res: Response,
-  accessToken: string,
-  refreshToken: string,
-) {
-  const secure = process.env.NODE_ENV === "production";
-
-  res.cookie("accessToken", accessToken, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    maxAge: 15 * 60 * 1000,
-    path: "/",
-  });
-
-  res.cookie("refreshToken", refreshToken, {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-    path: "/",
-  });
-}
-
-function clearAuthCookies(res: Response) {
-  const secure = process.env.NODE_ENV === "production";
-
-  res.clearCookie("accessToken", {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/",
-  });
-
-  res.clearCookie("refreshToken", {
-    httpOnly: true,
-    secure,
-    sameSite: "lax",
-    path: "/",
-  });
-}
-
-export function createAuthHandlers(userService: UserService) {
-  return {
-    async register(req: Request, res: Response, next: NextFunction) {
+export function createAuthHandlers(userService: UserService) {  return {
+    async register(
+      req: Request<Record<string, never>, Record<string, never>, RegisterDto>,
+      res: Response,
+      next: NextFunction,
+    ) {
       try {
-        const user = await userService.register(credentials(req.body));
-        res.status(201).json(user);
+        const user = await userService.register(req.body);
+
+        return res.status(201).json(user);
       } catch (error) {
         next(error);
       }
     },
 
-    async login(req: Request, res: Response, next: NextFunction) {
+    async login(
+      req: Request<Record<string, never>, Record<string, never>, LoginDto>,
+      res: Response,
+      next: NextFunction,
+    ) {
       try {
-        const result = await userService.login(credentials(req.body));
+        const tokens = await userService.login(req.body);
 
-        setAuthCookies(res, result.accessToken, result.refreshToken);
+        res.cookie("accessToken", tokens.accessToken, {
+          ...cookieOptions,
+          maxAge: ACCESS_TOKEN_MAX_AGE,
+        });
 
-        res.json(result.user);
+        res.cookie("refreshToken", tokens.refreshToken, {
+          ...cookieOptions,
+          maxAge: REFRESH_TOKEN_MAX_AGE,
+        });
+
+        return res.status(200).json({
+          message: "Login successful",
+        });
       } catch (error) {
         next(error);
       }
@@ -84,46 +58,66 @@ export function createAuthHandlers(userService: UserService) {
 
     async refresh(req: Request, res: Response, next: NextFunction) {
       try {
-        const token = req.cookies?.refreshToken;
+        const refreshToken = req.cookies?.refreshToken;
 
-        if (!token) {
-          throw new AppError(401, "Refresh token is required");
+        if (!refreshToken) {
+          return res.status(401).json({
+            message: "Refresh token is required",
+          });
         }
 
-        const tokens = await userService.refresh(token);
+        const tokens = await userService.refresh(refreshToken);
 
-        setAuthCookies(res, tokens.accessToken, tokens.refreshToken);
+        res.cookie("accessToken", tokens.accessToken, {
+          ...cookieOptions,
+          maxAge: ACCESS_TOKEN_MAX_AGE,
+        });
 
-        res.json({ message: "Tokens refreshed" });
+        res.cookie("refreshToken", tokens.refreshToken, {
+          ...cookieOptions,
+          maxAge: REFRESH_TOKEN_MAX_AGE,
+        });
+
+        return res.status(200).json({
+          message: "Token refreshed successfully",
+        });
       } catch (error) {
         next(error);
       }
     },
+
+    async me(req: Request, res: Response, next: NextFunction) {
+  try {
+    const userId = res.locals.userId;
+
+    if (typeof userId !== "number") {
+      return res.status(401).json({
+        message: "Unauthorized",
+      });
+    }
+
+    const user = await userService.me(userId);
+
+    return res.status(200).json(user);
+  } catch (error) {
+    next(error);
+  }
+},
 
     async logout(req: Request, res: Response, next: NextFunction) {
       try {
-        const token = req.cookies?.refreshToken;
+        const refreshToken = req.cookies?.refreshToken;
 
-        await userService.logout(typeof token === "string" ? token : undefined);
-
-        clearAuthCookies(res);
-
-        res.json({ message: "Logged out" });
-      } catch (error) {
-        next(error);
-      }
-    },
-
-    async me(_req: Request, res: Response, next: NextFunction) {
-      try {
-        const userId = res.locals.userId;
-
-        if (typeof userId !== "number") {
-          throw new AppError(401, "Unauthorized");
+        if (refreshToken) {
+          await userService.logout(refreshToken);
         }
 
-        const user = await userService.me(userId);
-        res.json(user);
+        res.clearCookie("accessToken", cookieOptions);
+        res.clearCookie("refreshToken", cookieOptions);
+
+        return res.status(200).json({
+          message: "Logout successful",
+        });
       } catch (error) {
         next(error);
       }
