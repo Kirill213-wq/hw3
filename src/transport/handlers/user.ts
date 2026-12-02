@@ -1,9 +1,6 @@
-import type { Request, Response, NextFunction } from "express";
+import type { NextFunction, Request, Response } from "express";
 import type { UserService } from "../../services/user.types.js";
-import type {
-  LoginDto,
-  RegisterDto,
-} from "../../validation/schemas.js";
+import type { LoginRequest, RegisterRequest } from "../dto/auth/requests.js";
 
 const ACCESS_TOKEN_MAX_AGE = 15 * 60 * 1000;
 const REFRESH_TOKEN_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
@@ -15,9 +12,10 @@ const cookieOptions = {
   path: "/",
 };
 
-export function createAuthHandlers(userService: UserService) {  return {
+export function createAuthHandlers(userService: UserService) {
+  return {
     async register(
-      req: Request<Record<string, never>, Record<string, never>, RegisterDto>,
+      req: Request<unknown, unknown, RegisterRequest>,
       res: Response,
       next: NextFunction,
     ) {
@@ -31,7 +29,7 @@ export function createAuthHandlers(userService: UserService) {  return {
     },
 
     async login(
-      req: Request<Record<string, never>, Record<string, never>, LoginDto>,
+      req: Request<unknown, unknown, LoginRequest>,
       res: Response,
       next: NextFunction,
     ) {
@@ -87,22 +85,22 @@ export function createAuthHandlers(userService: UserService) {  return {
     },
 
     async me(req: Request, res: Response, next: NextFunction) {
-  try {
-    const userId = res.locals.userId;
+      try {
+        const userId = res.locals.userId;
 
-    if (typeof userId !== "number") {
-      return res.status(401).json({
-        message: "Unauthorized",
-      });
-    }
+        if (typeof userId !== "number") {
+          return res.status(401).json({
+            message: "Unauthorized",
+          });
+        }
 
-    const user = await userService.me(userId);
+        const user = await userService.me(userId);
 
-    return res.status(200).json(user);
-  } catch (error) {
-    next(error);
-  }
-},
+        return res.status(200).json(user);
+      } catch (error) {
+        next(error);
+      }
+    },
 
     async logout(req: Request, res: Response, next: NextFunction) {
       try {

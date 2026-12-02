@@ -5,18 +5,20 @@ import type { Service } from "./category.types.js";
 
 export function createCategoryService(categoryRepository: Repository): Service {
   return {
-    async getCategories(_take?: number) {
-      return categoryRepository.getAll();
+    async getCategories(take?: number, skip = 0) {
+      const categories = await categoryRepository.getAll();
+      return categories.slice(
+        skip,
+        take === undefined ? undefined : skip + take,
+      );
     },
     async getCategoryById(id) {
       return await categoryRepository.getById(id);
     },
     async createCategory(data: NewCategory) {
-      const existingCategory = await await categoryRepository.getByName(
-        data.name,
-      );
+      const existingCategory = await categoryRepository.getByName(data.name);
       if (existingCategory) {
-        throw new AppError(400, "Category with this name already exists");
+        throw new AppError(409, "Category with this name already exists");
       }
       return await categoryRepository.addCategory(data);
     },

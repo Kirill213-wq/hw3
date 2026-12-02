@@ -1,24 +1,36 @@
-
 import type { NextFunction, Request, Response } from "express";
-import type { CreateCategoryDto } from "../../validation/schemas.js";
 import { AppError } from "../../errors/apierror.js";
 import type { Service } from "../../services/category.types.js";
+import type {
+  CategoriesQuery,
+  CreateCategoryRequest,
+} from "../dto/category/requests.js";
 
 export function createCategoryHandlers(categoryService: Service) {
   return {
-    async getCategories(_req: Request, res: Response, next: NextFunction) {
+    async getCategories(
+      req: Request<unknown, unknown, unknown, CategoriesQuery>,
+      res: Response,
+      next: NextFunction,
+    ) {
       try {
-        const categories = await categoryService.getCategories();
+        const { take, skip } = req.query;
+        const categories = await categoryService.getCategories(take, skip);
         return res.status(200).json(categories);
       } catch (error) {
         next(error);
       }
     },
 
-    async getCategoryById(req: Request, res: Response, next: NextFunction) {
+    async getCategoryById(
+      req: Request<{ id: string }>,
+      res: Response,
+      next: NextFunction,
+    ) {
       try {
-        const id = Number(req.params.id);
-        const category = await categoryService.getCategoryById(id);
+        const category = await categoryService.getCategoryById(
+          Number(req.params.id),
+        );
 
         if (!category) {
           throw new AppError(404, "Category not found");
@@ -31,7 +43,7 @@ export function createCategoryHandlers(categoryService: Service) {
     },
 
     async createCategory(
-      req: Request<Record<string, never>, Record<string, never>, CreateCategoryDto>,
+      req: Request<unknown, unknown, CreateCategoryRequest>,
       res: Response,
       next: NextFunction,
     ) {
