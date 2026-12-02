@@ -1,56 +1,62 @@
-
-import type { Request, Response } from "express";
-import type { CreatePostDto } from "../../validation/schemas.js";
+import type { NextFunction, Request, Response } from "express";
+import { AppError } from "../../errors/apierror.js";
 import type { Service } from "../../services/post.types.js";
+import type { CreatePostRequest, PostsQuery } from "../dto/post/requests.js";
 
 export function createPostHandlers(postService: Service) {
   return {
-    async getPosts(_req: Request, res: Response) {
+    async getPosts(
+      req: Request<unknown, unknown, unknown, PostsQuery>,
+      res: Response,
+      next: NextFunction,
+    ) {
       try {
-        const posts = await postService.getPosts();
+        const { category, take } = req.query;
+        const posts = await postService.getPosts(category, take);
         return res.status(200).json(posts);
-      } catch (_error) {
-        return res.status(500).json({ error: "Internal Server Error" });
+      } catch (error) {
+        next(error);
       }
     },
 
-    async getPostById(req: Request, res: Response) {
+    async getPostById(
+      req: Request<{ id: string }>,
+      res: Response,
+      next: NextFunction,
+    ) {
       try {
-        const id = Number(req.params.id);
-        const post = await postService.getPostById(id);
+        const post = await postService.getPostById(Number(req.params.id));
 
         if (!post) {
-          return res.status(404).json({ error: "Post not found" });
+          throw new AppError(404, "Post not found");
         }
 
         return res.status(200).json(post);
-      } catch (_error) {
-        return res.status(500).json({ error: "Internal Server Error" });
+      } catch (error) {
+        next(error);
       }
     },
 
     async createPost(
-      req: Request<Record<string, never>, Record<string, never>, CreatePostDto>,
+      req: Request<unknown, unknown, CreatePostRequest>,
       res: Response,
+      next: NextFunction,
     ) {
       try {
-        const { title, content, categoryId } = req.body;
         const authorId = res.locals.userId;
 
         if (typeof authorId !== "number") {
-          return res.status(401).json({ error: "Unauthorized" });
+          throw new AppError(401, "Unauthorized");
         }
 
         const newPost = await postService.createPost({
-          title,
-          content,
+          ...req.body,
           authorId,
-          categoryId,
         });
 
         return res.status(201).json(newPost);
-      } catch (_error) {
-        return res.status(500).json({ error: "Internal Server Error" });
+      } catch (error) {
+        next(error);
       }
     },
   };

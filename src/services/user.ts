@@ -22,8 +22,6 @@ export function createAuthService(deps: AuthServiceDeps): UserService {
 
   return {
     async register({ email, password }) {
-      email = email.trim().toLowerCase();
-
       if (await repository.getByEmail(email)) {
         throw new AppError(409, "Email already exists");
       }
@@ -35,7 +33,7 @@ export function createAuthService(deps: AuthServiceDeps): UserService {
     },
 
     async login({ email, password }) {
-      const user = await repository.getByEmail(email.trim().toLowerCase());
+      const user = await repository.getByEmail(email);
 
       if (!user || !(await passwordHasher.verify(user.password, password))) {
         throw new AppError(401, "Invalid email or password");

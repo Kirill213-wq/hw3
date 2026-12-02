@@ -1,34 +1,31 @@
-
 import { Router } from "express";
-import type { createCategoryHandlers } from "../handlers/category.js";
-import { validate } from "../middleware/validate.js";
 import {
   categoriesQuerySchema,
   createCategorySchema,
-  idParamsSchema,
-} from "../../validation/schemas.js";
+} from "../dto/category/requests.js";
+import { IdParamsSchema } from "../dto/common.js";
+import type { createCategoryHandlers } from "../handlers/category.js";
+import { validate } from "../middleware/validate.js";
 
 type CategoryHandlers = ReturnType<typeof createCategoryHandlers>;
 
-export function createCategoryRouter(categoryHandler: CategoryHandlers) {
+export function createCategoryRouter(handlers: CategoryHandlers) {
   const router = Router();
 
   router.get(
     "/",
-    validate(categoriesQuerySchema, "query"),
-    categoryHandler.getCategories,
+    validate({ query: categoriesQuerySchema }),
+    handlers.getCategories,
   );
-
   router.get(
     "/:id",
-    validate(idParamsSchema, "params"),
-    categoryHandler.getCategoryById,
+    validate({ params: IdParamsSchema }),
+    handlers.getCategoryById,
   );
-
   router.post(
     "/",
-    validate(createCategorySchema, "body"),
-    categoryHandler.createCategory,
+    validate({ body: createCategorySchema }),
+    handlers.createCategory,
   );
 
   return router;

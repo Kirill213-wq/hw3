@@ -1,28 +1,66 @@
 import type { RequestHandler } from "express";
-import { z } from "zod";
+import type { ZodError, ZodType } from "zod";
+import type { ValidationIssue } from "../dto/common.js";
 
-type ValidationTarget = "body" | "params" | "query";
+interface RequestSchemas {
+  params?: ZodType;
+  body?: ZodType;
+  query?: ZodType;
+}
 
-export function validate(
-  schema: z.ZodType,
-  target: ValidationTarget,
-): RequestHandler {
+function toIssues(error: ZodError): ValidationIssue[] {
+  return error.issues.map((issue) => ({
+    path: issue.path.map(String).join("."),
+    message: issue.message,
+  }));
+}
+
+export function validate(schemas: RequestSchemas): RequestHandler {
   return (req, res, next) => {
-    const result = schema.safeParse(req[target]);
+    if (schemas.params) {
+      const result = schemas.params.safeParse(req.params);
 
-    if (!result.success) {
-      const errors = result.error.issues.map((issue) => ({
-        field: issue.path.join("."),
-        message: issue.message,
-      }));
+      if (!result.success) {
+        res.status(400).json({
+          message: "INVALID ROUTE PARAMETERS",
+          errors: toIssues(result.error),
+        });
+        return;
+      }
 
-      return res.status(target === "body" ? 422 : 400).json({
-        message: "Validation failed",
-        errors,
+      req.params = result.data as typeof req.params;
+    }
+
+    if (schemas.query) {
+      const result = schemas.query.safeParse(req.query);
+
+      if (!result.success) {
+        res.status(400).json({
+          message: "INVALID QUERY PARAMETERS",
+          errors: toIssues(result.error),
+        });
+        return;
+      }
+
+      Object.defineProperty(req, "query", {
+        value: result.data,
+        writable: true,
+        configurable: true,
+        enumerable: true,
       });
     }
 
-    if (target === "body") {
+    if (schemas.body) {
+      const result = schemas.body.safeParse(req.body);
+
+      if (!result.success) {
+        res.status(422).json({
+          message: "INVALID REQUEST BODY",
+          errors: toIssues(result.error),
+        });
+        return;
+      }
+
       req.body = result.data;
     }
 
